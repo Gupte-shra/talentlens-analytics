@@ -42,10 +42,27 @@ def kpi_dict() -> dict:
 # ----------------------------------------------------------------------------
 # Header
 # ----------------------------------------------------------------------------
-if not os.path.exists(DB_PATH):
-    st.error("warehouse.db not found. Run:  python data/generate_data.py  then  "
-             "python etl/build_warehouse.py")
-    st.stop()
+@st.cache_resource
+def _ensure_warehouse():
+    """Build the SQLite warehouse on first load if it's missing.
+    On Streamlit Cloud only `streamlit run` executes (not run.sh), and
+    warehouse.db is git-ignored — so generate the data + run the ETL here."""
+    if os.path.exists(DB_PATH):
+        return
+    import subprocess
+    import sys
+    data_csv = os.path.join(ROOT, "data", "employees.csv")
+    if not os.path.exists(data_csv):
+        subprocess.run([sys.executable, os.path.join(ROOT, "data", "generate_data.py")], check=True)
+    subprocess.run([sys.executable, os.path.join(ROOT, "etl", "build_warehouse.py")], check=True)
+
+
+with st.spinner("Preparing the analytics warehouse…"):
+    try:
+        _ensure_warehouse()
+    except Exception as e:
+        st.error(f"Could not build the warehouse automatically: {e}")
+        st.stop()
 
 st.title("🔭 TalentLens")
 st.caption("People & Recruiting Analytics — a demo built on fully synthetic data. "
